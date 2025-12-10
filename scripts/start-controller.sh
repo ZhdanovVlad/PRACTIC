@@ -1,7 +1,3 @@
-#!/bin/bash
-
-# Скрипт запуска контроллера
-
 export CONTROLLER_PORT=${CONTROLLER_PORT:-8080}
 export PROXY_PORT=${PROXY_PORT:-8081}
 export S3_ENDPOINT=${S3_ENDPOINT:-localhost:9000}

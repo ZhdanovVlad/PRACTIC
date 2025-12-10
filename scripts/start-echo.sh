@@ -1,7 +1,3 @@
-#!/bin/bash
-
-# Скрипт запуска эхо-сервиса напрямую (для тестирования)
-
 export SERVICE_ID=${SERVICE_ID:-echo-test}
 export PORT=${PORT:-8080}
 

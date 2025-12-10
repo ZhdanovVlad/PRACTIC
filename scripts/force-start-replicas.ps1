@@ -1,9 +1,8 @@
-# Скрипт для принудительного запуска реплик
+
 
 Write-Host "=== Принудительный запуск реплик ===" -ForegroundColor Cyan
 Write-Host ""
 
-# Проверяем статус
 Write-Host "Текущий статус:" -ForegroundColor Yellow
 try {
     $status = Invoke-RestMethod -Uri "http://localhost:8080/status"
@@ -17,19 +16,19 @@ try {
 
 Write-Host ""
 
-# Если реплик нет, принудительно запускаем
+
 if ($status.actual_replicas -eq 0 -and $status.desired_replicas -gt 0) {
     Write-Host "Реплики не запущены. Пытаюсь принудительно запустить..." -ForegroundColor Yellow
     Write-Host ""
     
-    # Шаг 1: Проверяем что бинарники есть на каждом агенте
+
     Write-Host "Шаг 1: Проверка бинарников на агентах..." -ForegroundColor Cyan
     
     foreach ($agent in $status.agents) {
         Write-Host "  Проверяю агента $($agent.host_id)..." -ForegroundColor Gray
         
         try {
-            # Пытаемся получить статус агента
+
             $agentStatus = Invoke-RestMethod -Uri "$($agent.url)/status"
             Write-Host "    OK: Агент отвечает" -ForegroundColor Green
             Write-Host "    Запущено сервисов на агенте: $($agentStatus.services.Count)" -ForegroundColor White
@@ -40,7 +39,7 @@ if ($status.actual_replicas -eq 0 -and $status.desired_replicas -gt 0) {
     
     Write-Host ""
     
-    # Шаг 2: Принудительно устанавливаем желаемое количество реплик
+
     Write-Host "Шаг 2: Принудительно устанавливаю желаемое количество реплик..." -ForegroundColor Cyan
     
     $scaleBody = @{
@@ -58,7 +57,7 @@ if ($status.actual_replicas -eq 0 -and $status.desired_replicas -gt 0) {
     Write-Host "Ожидание 15 секунд для запуска реплик..." -ForegroundColor Yellow
     Start-Sleep -Seconds 15
     
-    # Проверяем статус снова
+
     Write-Host ""
     Write-Host "Шаг 3: Проверка результата..." -ForegroundColor Cyan
     try {

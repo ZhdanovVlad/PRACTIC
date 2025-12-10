@@ -1,9 +1,7 @@
-# Скрипт для проверки статуса кластера на Windows
-
 Write-Host "=== Проверка статуса кластера ===" -ForegroundColor Cyan
 Write-Host ""
 
-# Проверяем статус контроллера
+
 Write-Host "Статус контроллера:" -ForegroundColor Yellow
 try {
     $status = Invoke-RestMethod -Uri "http://localhost:8080/status"

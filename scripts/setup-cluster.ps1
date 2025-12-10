@@ -1,10 +1,9 @@
-# Скрипт для настройки кластера на Windows
-# Запускайте этот скрипт после того как запустили контроллер и агентов
+
 
 Write-Host "=== Настройка кластера ===" -ForegroundColor Cyan
 Write-Host ""
 
-# Шаг 1: Проверяем что контроллер работает
+
 Write-Host "Шаг 1: Проверка контроллера..." -ForegroundColor Yellow
 try {
     $health = Invoke-RestMethod -Uri "http://localhost:8080/health" -TimeoutSec 2
@@ -16,10 +15,10 @@ try {
 
 Write-Host ""
 
-# Шаг 2: Регистрируем агенты
+
 Write-Host "Шаг 2: Регистрация агентов..." -ForegroundColor Yellow
 
-# Агент 1
+
 Write-Host "Регистрирую агент host-1 на порту 9090..." -ForegroundColor Gray
 try {
     $body1 = @{
@@ -34,7 +33,7 @@ try {
     Write-Host "  Ошибка: $_" -ForegroundColor Gray
 }
 
-# Агент 2
+
 Write-Host "Регистрирую агент host-2 на порту 9091..." -ForegroundColor Gray
 try {
     $body2 = @{
@@ -51,7 +50,7 @@ try {
 
 Write-Host ""
 
-# Шаг 3: Ждем немного и проверяем статус
+
 Write-Host "Шаг 3: Ожидание запуска реплик (5 секунд)..." -ForegroundColor Yellow
 Start-Sleep -Seconds 5
 

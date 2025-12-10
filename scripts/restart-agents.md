@@ -21,10 +21,8 @@ Get-Process | Where-Object {$_.ProcessName -like "*agent*"}
 
 2. Остановить процесс:
 ```powershell
-# Остановить по имени
-Stop-Process -Name "agent" -Force
 
-# Или найти и остановить
+
 Get-Process | Where-Object {$_.ProcessName -like "*agent*"} | Stop-Process -Force
 ```
 

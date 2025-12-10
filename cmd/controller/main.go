@@ -14,48 +14,43 @@ import (
 	"time"
 )
 
-// Controller - контроллер который управляет всем кластером
 type Controller struct {
-	Port            string                     // порт контроллера
-	ProxyPort       string                     // порт прокси
-	Agents          map[string]*AgentInfo      // список агентов
-	Services        map[string]*ServiceReplica // список реплик сервисов
-	DesiredReplicas int                        // сколько реплик хотим
-	ConfigStorage   *S3ConfigStorage           // хранилище конфигураций (может быть nil)
-	proxyCounter    int                        // счетчик для балансировки
-	mu              sync.Mutex                 // мьютекс для защиты данных от одновременного доступа
+	Port            string
+	ProxyPort       string
+	Agents          map[string]*AgentInfo
+	Services        map[string]*ServiceReplica
+	DesiredReplicas int
+	ConfigStorage   *S3ConfigStorage
+	proxyCounter    int
+	mu              sync.Mutex
 }
 
-// AgentInfo - информация об агенте
 type AgentInfo struct {
-	HostID   string    // ID хоста
-	URL      string    // адрес агента
-	LastSeen time.Time // когда последний раз видели
-	Healthy  bool      // здоров ли
+	HostID   string
+	URL      string
+	LastSeen time.Time
+	Healthy  bool
 }
 
-// ServiceReplica - информация о реплике сервиса
 type ServiceReplica struct {
-	ID        string    // ID реплики
-	ServiceID string    // ID типа сервиса
-	AgentHost string    // на каком агенте запущена
-	AgentURL  string    // URL агента
-	Host      string    // адрес хоста
-	Port      string    // порт сервиса
-	Status    string    // статус (running/unhealthy)
-	StartTime time.Time // когда запустили
-	LastCheck time.Time // когда последний раз проверяли
+	ID        string
+	ServiceID string
+	AgentHost string
+	AgentURL  string
+	Host      string
+	Port      string
+	Status    string
+	StartTime time.Time
+	LastCheck time.Time
 }
 
-// ClusterStatus - статус всего кластера
 type ClusterStatus struct {
-	DesiredReplicas int             `json:"desired_replicas"` // сколько хотим
-	ActualReplicas  int             `json:"actual_replicas"`  // сколько есть
-	Replicas        []ReplicaStatus `json:"replicas"`         // список реплик
-	Agents          []AgentStatus   `json:"agents"`           // список агентов
+	DesiredReplicas int             `json:"desired_replicas"`
+	ActualReplicas  int             `json:"actual_replicas"`
+	Replicas        []ReplicaStatus `json:"replicas"`
+	Agents          []AgentStatus   `json:"agents"`
 }
 
-// ReplicaStatus - статус одной реплики
 type ReplicaStatus struct {
 	ID        string    `json:"id"`
 	ServiceID string    `json:"service_id"`
@@ -66,7 +61,6 @@ type ReplicaStatus struct {
 	Uptime    string    `json:"uptime"`
 }
 
-// AgentStatus - статус агента
 type AgentStatus struct {
 	HostID   string `json:"host_id"`
 	URL      string `json:"url"`
@@ -74,18 +68,15 @@ type AgentStatus struct {
 	LastSeen string `json:"last_seen"`
 }
 
-// ScaleRequest - запрос на изменение количества реплик
 type ScaleRequest struct {
 	Replicas int `json:"replicas"`
 }
 
-// AddAgentRequest - запрос на добавление агента
 type AddAgentRequest struct {
 	HostID string `json:"host_id"`
 	URL    string `json:"url"`
 }
 
-// ServiceConfig - конфигурация сервиса
 type ServiceConfig struct {
 	ServiceID string            `json:"service_id"`
 	Port      string            `json:"port"`
@@ -94,18 +85,16 @@ type ServiceConfig struct {
 	Env       map[string]string `json:"env"`
 }
 
-// StartServiceRequest - запрос на запуск сервиса
 type StartServiceRequest struct {
 	Config ServiceConfig `json:"config"`
 }
 
-// StopServiceRequest - запрос на остановку сервиса
 type StopServiceRequest struct {
 	ServiceID string `json:"service_id"`
 }
 
 func main() {
-	// Получаем порты из переменных окружения
+
 	port := os.Getenv("CONTROLLER_PORT")
 	if port == "" {
 		port = "8080"
@@ -120,7 +109,6 @@ func main() {
 	log.Printf("Порт контроллера: %s", port)
 	log.Printf("Порт прокси: %s", proxyPort)
 
-	// Настраиваем S3 хранилище если нужно
 	var configStorage *S3ConfigStorage
 	s3Endpoint := os.Getenv("S3_ENDPOINT")
 	s3AccessKey := os.Getenv("S3_ACCESS_KEY")
@@ -138,22 +126,19 @@ func main() {
 		}
 	}
 
-	// Создаем контроллер
 	controller := &Controller{
 		Port:            port,
 		ProxyPort:       proxyPort,
 		Agents:          make(map[string]*AgentInfo),
 		Services:        make(map[string]*ServiceReplica),
-		DesiredReplicas: 2, // по умолчанию хотим 2 реплики
+		DesiredReplicas: 2,
 		ConfigStorage:   configStorage,
 		proxyCounter:    0,
 	}
 
-	// Запускаем фоновые задачи
-	go controller.monitorLoop() // проверяет состояние каждые 5 секунд
-	go controller.scaleLoop()   // корректирует количество реплик каждые 10 секунд
+	go controller.monitorLoop()
+	go controller.scaleLoop()
 
-	// Настраиваем HTTP сервер контроллера
 	mux := http.NewServeMux()
 	mux.HandleFunc("/status", controller.statusHandler)
 	mux.HandleFunc("/scale", controller.scaleHandler)
@@ -166,7 +151,6 @@ func main() {
 		Handler: mux,
 	}
 
-	// Настраиваем прокси сервер
 	proxyMux := http.NewServeMux()
 	proxyMux.HandleFunc("/", controller.proxyHandler)
 
@@ -178,22 +162,18 @@ func main() {
 	log.Printf("Контроллер запущен на порту %s", port)
 	log.Printf("Прокси запущен на порту %s", proxyPort)
 
-	// Запускаем прокси в отдельной горутине
 	go func() {
 		log.Fatal(proxyServer.ListenAndServe())
 	}()
 
-	// Запускаем основной сервер
 	log.Fatal(server.ListenAndServe())
 }
 
-// statusHandler - показывает статус всего кластера
 func (c *Controller) statusHandler(w http.ResponseWriter, r *http.Request) {
 	log.Println("Запрос на получение статуса кластера")
 
-	// Блокируем доступ чтобы никто не менял данные пока читаем
 	c.mu.Lock()
-	// Собираем информацию о репликах
+
 	replicasList := make([]ReplicaStatus, 0)
 	for _, replica := range c.Services {
 		uptime := time.Since(replica.StartTime).String()
@@ -208,7 +188,6 @@ func (c *Controller) statusHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// Собираем информацию об агентах
 	agentsList := make([]AgentStatus, 0)
 	for _, agent := range c.Agents {
 		agentsList = append(agentsList, AgentStatus{
@@ -219,21 +198,18 @@ func (c *Controller) statusHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// Формируем ответ
 	status := ClusterStatus{
 		DesiredReplicas: c.DesiredReplicas,
 		ActualReplicas:  len(c.Services),
 		Replicas:        replicasList,
 		Agents:          agentsList,
 	}
-	c.mu.Unlock() // разблокируем
+	c.mu.Unlock()
 
-	// Отправляем JSON
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(status)
 }
 
-// scaleHandler - меняет желаемое количество реплик
 func (c *Controller) scaleHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
 		http.Error(w, "Только POST метод", http.StatusMethodNotAllowed)
@@ -242,7 +218,6 @@ func (c *Controller) scaleHandler(w http.ResponseWriter, r *http.Request) {
 
 	log.Println("Запрос на изменение количества реплик")
 
-	// Читаем запрос
 	var req ScaleRequest
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
@@ -256,13 +231,11 @@ func (c *Controller) scaleHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Сохраняем новое желаемое количество
 	c.mu.Lock()
 	c.DesiredReplicas = req.Replicas
 	c.mu.Unlock()
 	log.Printf("Теперь хотим %d реплик", req.Replicas)
 
-	// Отправляем ответ
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":           "scaling",
@@ -270,7 +243,6 @@ func (c *Controller) scaleHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// addAgentHandler - добавляет нового агента
 func (c *Controller) addAgentHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
 		http.Error(w, "Только POST метод", http.StatusMethodNotAllowed)
@@ -279,7 +251,6 @@ func (c *Controller) addAgentHandler(w http.ResponseWriter, r *http.Request) {
 
 	log.Println("Запрос на добавление агента")
 
-	// Читаем запрос
 	var req AddAgentRequest
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
@@ -288,7 +259,6 @@ func (c *Controller) addAgentHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Добавляем агента
 	c.mu.Lock()
 	c.Agents[req.HostID] = &AgentInfo{
 		HostID:   req.HostID,
@@ -297,7 +267,6 @@ func (c *Controller) addAgentHandler(w http.ResponseWriter, r *http.Request) {
 		Healthy:  true,
 	}
 
-	// Если нужно больше реплик, запустим их через секунду
 	desiredReplicas := c.DesiredReplicas
 	actualReplicas := 0
 	for _, replica := range c.Services {
@@ -317,7 +286,6 @@ func (c *Controller) addAgentHandler(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	// Отправляем ответ
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
 		"status":  "added",
@@ -325,7 +293,6 @@ func (c *Controller) addAgentHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// removeAgentHandler - удаляет агента
 func (c *Controller) removeAgentHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
 		http.Error(w, "Только POST метод", http.StatusMethodNotAllowed)
@@ -334,7 +301,6 @@ func (c *Controller) removeAgentHandler(w http.ResponseWriter, r *http.Request) 
 
 	log.Println("Запрос на удаление агента")
 
-	// Читаем запрос
 	var req AddAgentRequest
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
@@ -343,13 +309,11 @@ func (c *Controller) removeAgentHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Удаляем агента
 	c.mu.Lock()
 	delete(c.Agents, req.HostID)
 	c.mu.Unlock()
 	log.Printf("Удален агент %s", req.HostID)
 
-	// Отправляем ответ
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
 		"status":  "removed",
@@ -357,17 +321,15 @@ func (c *Controller) removeAgentHandler(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// healthHandler - проверка что контроллер работает
 func (c *Controller) healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte("OK"))
 }
 
-// proxyHandler - проксирует запросы к репликам (балансировка)
 func (c *Controller) proxyHandler(w http.ResponseWriter, r *http.Request) {
-	// Блокируем для чтения списка реплик
+
 	c.mu.Lock()
-	// Собираем список доступных реплик
+
 	availableReplicas := make([]*ServiceReplica, 0)
 	for _, replica := range c.Services {
 		if replica.Status == "running" {
@@ -382,7 +344,6 @@ func (c *Controller) proxyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Простая round-robin балансировка - выбираем следующую реплику
 	index := c.proxyCounter % len(availableReplicas)
 	c.proxyCounter++
 	selectedReplica := availableReplicas[index]
@@ -390,7 +351,6 @@ func (c *Controller) proxyHandler(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("Проксирую запрос к реплике %s на %s:%s", selectedReplica.ID, selectedReplica.Host, selectedReplica.Port)
 
-	// Формируем URL целевого сервиса
 	targetURL := fmt.Sprintf("http://%s:%s", selectedReplica.Host, selectedReplica.Port)
 	target, err := url.Parse(targetURL)
 	if err != nil {
@@ -399,12 +359,10 @@ func (c *Controller) proxyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Проксируем запрос
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.ServeHTTP(w, r)
 }
 
-// monitorLoop - проверяет состояние агентов и реплик
 func (c *Controller) monitorLoop() {
 	log.Println("Запущен цикл мониторинга")
 	ticker := time.NewTicker(5 * time.Second)
@@ -416,13 +374,12 @@ func (c *Controller) monitorLoop() {
 	}
 }
 
-// checkAgents - проверяет все агенты
 func (c *Controller) checkAgents() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	for hostID, agent := range c.Agents {
-		// Пытаемся сделать запрос к агенту
+
 		resp, err := http.Get(agent.URL + "/health")
 		if err != nil {
 			log.Printf("Агент %s недоступен: %v", hostID, err)
@@ -441,13 +398,12 @@ func (c *Controller) checkAgents() {
 	}
 }
 
-// checkServices - проверяет все реплики сервисов
 func (c *Controller) checkServices() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	for id, replica := range c.Services {
-		// Проверяем что агент здоров
+
 		agent, exists := c.Agents[replica.AgentHost]
 		if !exists || !agent.Healthy {
 			log.Printf("Реплика %s на нездоровом агенте", id)
@@ -455,7 +411,6 @@ func (c *Controller) checkServices() {
 			continue
 		}
 
-		// Проверяем сам сервис
 		serviceURL := fmt.Sprintf("http://%s:%s/health", replica.Host, replica.Port)
 		resp, err := http.Get(serviceURL)
 		if err != nil {
@@ -475,7 +430,6 @@ func (c *Controller) checkServices() {
 	}
 }
 
-// scaleLoop - корректирует количество реплик
 func (c *Controller) scaleLoop() {
 	log.Println("Запущен цикл масштабирования")
 	ticker := time.NewTicker(10 * time.Second)
@@ -486,10 +440,9 @@ func (c *Controller) scaleLoop() {
 	}
 }
 
-// adjustReplicas - подстраивает количество реплик под желаемое
 func (c *Controller) adjustReplicas() {
 	c.mu.Lock()
-	// Считаем сколько работающих реплик есть
+
 	actualReplicas := 0
 	for _, replica := range c.Services {
 		if replica.Status == "running" {
@@ -497,7 +450,6 @@ func (c *Controller) adjustReplicas() {
 		}
 	}
 
-	// Вычисляем разницу
 	desiredReplicas := c.DesiredReplicas
 	diff := desiredReplicas - actualReplicas
 	c.mu.Unlock()
@@ -505,26 +457,24 @@ func (c *Controller) adjustReplicas() {
 	log.Printf("Хотим %d реплик, есть %d работающих, разница: %d", desiredReplicas, actualReplicas, diff)
 
 	if diff > 0 {
-		// Нужно добавить реплики
+
 		log.Printf("Нужно добавить %d реплик", diff)
 		c.scaleUp(diff)
 	} else if diff < 0 {
-		// Нужно удалить реплики
+
 		log.Printf("Нужно удалить %d реплик", -diff)
 		c.scaleDown(-diff)
 	} else {
 		log.Printf("Количество реплик соответствует желаемому")
 	}
 
-	// Перезапускаем неработоспособные реплики
 	c.restartUnhealthyReplicas()
 }
 
-// scaleUp - добавляет реплики
 func (c *Controller) scaleUp(count int) {
-	// Блокируем для чтения списка агентов
+
 	c.mu.Lock()
-	// Собираем список здоровых агентов
+
 	healthyAgents := make([]*AgentInfo, 0)
 	for _, agent := range c.Agents {
 		if agent.Healthy {
@@ -540,17 +490,15 @@ func (c *Controller) scaleUp(count int) {
 
 	log.Printf("Запускаю %d реплик на %d агентах", count, len(healthyAgents))
 
-	// Распределяем реплики между агентами (round-robin)
 	for i := 0; i < count; i++ {
 		agent := healthyAgents[i%len(healthyAgents)]
 		c.startReplicaOnAgent(agent)
 	}
 }
 
-// scaleDown - удаляет реплики
 func (c *Controller) scaleDown(count int) {
 	c.mu.Lock()
-	// Собираем список работающих реплик для остановки
+
 	replicasToStop := make([]*ServiceReplica, 0)
 	idsToStop := make([]string, 0)
 	for id, replica := range c.Services {
@@ -564,14 +512,12 @@ func (c *Controller) scaleDown(count int) {
 	}
 	c.mu.Unlock()
 
-	// Останавливаем реплики
 	for i, id := range idsToStop {
 		log.Printf("Останавливаю реплику %s", id)
 		c.stopReplica(id, replicasToStop[i])
 	}
 }
 
-// restartUnhealthyReplicas - перезапускает неработоспособные реплики
 func (c *Controller) restartUnhealthyReplicas() {
 	c.mu.Lock()
 	unhealthyReplicas := make([]*ServiceReplica, 0)
@@ -583,42 +529,36 @@ func (c *Controller) restartUnhealthyReplicas() {
 		}
 	}
 	c.mu.Unlock()
-
-	// Останавливаем и удаляем неработоспособные реплики
 	for i, id := range unhealthyIDs {
 		log.Printf("Перезапускаю неработоспособную реплику %s", id)
 		c.stopReplica(id, unhealthyReplicas[i])
-		// Удаляем из списка, новая запустится автоматически в следующем цикле
+
 		c.mu.Lock()
 		delete(c.Services, id)
 		c.mu.Unlock()
 	}
 }
 
-// startReplicaOnAgent - запускает реплику на агенте
 func (c *Controller) startReplicaOnAgent(agent *AgentInfo) {
-	// Генерируем уникальный ID для реплики
+
 	replicaID := fmt.Sprintf("echo-%d", time.Now().UnixNano())
-	// Выбираем порт
+
 	port := fmt.Sprintf("%d", 9000+len(c.Services))
 
 	log.Printf("Запускаю реплику %s на агенте %s на порту %s", replicaID, agent.HostID, port)
 
-	// Оставляем Command пустым - агент сам найдет бинарник в правильном месте
-	// Это лучше чем указывать только имя файла, потому что агент ищет в нескольких местах
 	config := ServiceConfig{
 		ServiceID: replicaID,
 		Port:      port,
-		Command:   "", // Пустое - агент сам определит путь к бинарнику
+		Command:   "",
 		Args:      []string{},
 		Env:       make(map[string]string),
 	}
 
-	// Пытаемся загрузить конфигурацию из S3
 	if c.ConfigStorage != nil {
 		s3Config, err := c.ConfigStorage.GetConfig("echo-service.json")
 		if err == nil {
-			// Используем конфигурацию из S3, но подставляем свой ID и порт
+
 			config = s3Config
 			config.ServiceID = replicaID
 			config.Port = port
@@ -628,7 +568,6 @@ func (c *Controller) startReplicaOnAgent(agent *AgentInfo) {
 		}
 	}
 
-	// Формируем запрос к агенту
 	reqBody, _ := json.Marshal(StartServiceRequest{Config: config})
 	resp, err := http.Post(agent.URL+"/start", "application/json", bytes.NewBuffer(reqBody))
 	if err != nil {
@@ -643,7 +582,6 @@ func (c *Controller) startReplicaOnAgent(agent *AgentInfo) {
 		return
 	}
 
-	// Извлекаем адрес хоста из URL агента
 	agentURL, err := url.Parse(agent.URL)
 	if err != nil {
 		log.Printf("Ошибка парсинга URL агента: %v", err)
@@ -654,7 +592,6 @@ func (c *Controller) startReplicaOnAgent(agent *AgentInfo) {
 		host = "localhost"
 	}
 
-	// Сохраняем информацию о реплике
 	replica := &ServiceReplica{
 		ID:        replicaID,
 		ServiceID: "echo-service",
@@ -673,9 +610,8 @@ func (c *Controller) startReplicaOnAgent(agent *AgentInfo) {
 	log.Printf("Реплика %s успешно запущена на агенте %s", replicaID, agent.HostID)
 }
 
-// stopReplica - останавливает реплику
 func (c *Controller) stopReplica(id string, replica *ServiceReplica) {
-	// Находим агента
+
 	agent, exists := c.Agents[replica.AgentHost]
 	if !exists {
 		log.Printf("Агент %s не найден для реплики %s", replica.AgentHost, id)
@@ -683,7 +619,6 @@ func (c *Controller) stopReplica(id string, replica *ServiceReplica) {
 		return
 	}
 
-	// Отправляем запрос агенту на остановку
 	reqBody, _ := json.Marshal(StopServiceRequest{ServiceID: id})
 	resp, err := http.Post(agent.URL+"/stop", "application/json", bytes.NewBuffer(reqBody))
 	if err != nil {
@@ -692,7 +627,6 @@ func (c *Controller) stopReplica(id string, replica *ServiceReplica) {
 		resp.Body.Close()
 	}
 
-	// Удаляем из списка
 	c.mu.Lock()
 	delete(c.Services, id)
 	c.mu.Unlock()

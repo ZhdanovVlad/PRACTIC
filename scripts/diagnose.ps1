@@ -1,9 +1,7 @@
-# Диагностический скрипт для проверки проблем с запуском реплик
-
 Write-Host "=== Диагностика кластера ===" -ForegroundColor Cyan
 Write-Host ""
 
-# 1. Проверяем статус контроллера
+
 Write-Host "1. Проверка статуса контроллера..." -ForegroundColor Yellow
 try {
     $status = Invoke-RestMethod -Uri "http://localhost:8080/status"
@@ -18,14 +16,14 @@ try {
 
 Write-Host ""
 
-# 2. Проверяем агентов
+
 Write-Host "2. Проверка агентов..." -ForegroundColor Yellow
 foreach ($agent in $status.agents) {
     Write-Host "  Агент $($agent.host_id):" -ForegroundColor Cyan
     Write-Host "    URL: $($agent.url)" -ForegroundColor Gray
     Write-Host "    Здоров: $($agent.healthy)" -ForegroundColor $(if ($agent.healthy) { "Green" } else { "Red" })
     
-    # Проверяем статус агента
+
     try {
         $agentStatus = Invoke-RestMethod -Uri "$($agent.url)/status"
         Write-Host "    Запущено сервисов на агенте: $($agentStatus.services.Count)" -ForegroundColor White
@@ -41,7 +39,6 @@ foreach ($agent in $status.agents) {
 
 Write-Host ""
 
-# 3. Проверяем наличие бинарников
 Write-Host "3. Проверка бинарников..." -ForegroundColor Yellow
 
 $binPath = "bin\echo-service.exe"
@@ -71,11 +68,10 @@ if (Test-Path $servicePath) {
 
 Write-Host ""
 
-# 4. Пытаемся принудительно запустить реплики
+
 if ($status.actual_replicas -eq 0 -and $status.desired_replicas -gt 0) {
     Write-Host "4. Попытка принудительного запуска реплик..." -ForegroundColor Yellow
-    
-    # Проверяем что желаемое количество установлено
+
     Write-Host "  Устанавливаю желаемое количество реплик: $($status.desired_replicas)" -ForegroundColor Gray
     try {
         $scaleBody = @{
@@ -86,9 +82,7 @@ if ($status.actual_replicas -eq 0 -and $status.desired_replicas -gt 0) {
         Write-Host "  ✓ Запрос на масштабирование отправлен" -ForegroundColor Green
         Write-Host "  Ожидание 10 секунд..." -ForegroundColor Gray
         Start-Sleep -Seconds 10
-        
-        # Проверяем снова
-        $newStatus = Invoke-RestMethod -Uri "http://localhost:8080/status"
+                $newStatus = Invoke-RestMethod -Uri "http://localhost:8080/status"
         Write-Host "  Новое количество реплик: $($newStatus.actual_replicas)" -ForegroundColor $(if ($newStatus.actual_replicas -gt 0) { "Green" } else { "Red" })
         
         if ($newStatus.actual_replicas -eq 0) {
