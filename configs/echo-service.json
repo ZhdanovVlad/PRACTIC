@@ -1,0 +1,10 @@
+{
+  "service_id": "",
+  "port": "",
+  "command": "echo-service",
+  "args": [],
+  "env": {
+    "SERVICE_TYPE": "echo"
+  }
+}
+
